@@ -397,6 +397,8 @@
         ["Logistics SITREP"] = "СВОДКА ПО СНАБЖЕНИЮ",
         ["No coalition zones currently have supplies or production."] = "Сейчас ни в одном районе коалиции нет припасов и производства.",
         ["Cannot list cargo using CTLD. Use dynamic cargo system to see onboard cargo."] = "CTLD не показывает этот груз. Смотрите груз на борту в системе динамических грузов DCS.",
+        ["Saving the campaign. Server restarting now."] = "Кампания сохраняется. Сервер перезапускается.",
+        ["Server restarting now."] = "Сервер перезапускается.",
         ["No cargo onboard."] = "Груза на борту нет.",
         ["Loaded Cargo:"] = "Груз на борту:",
         ["Negative, this FARP zone is already operational."] = "Отказ: этот FARP уже работает.",
@@ -515,6 +517,10 @@
     local CONVOY = { attack = "ударной колонной", capture = "колонной захвата", reinforcement = "колонной усиления" }
 
     local PATTERNS = {
+        ------------------------------------------------------------------ server messages
+        { "^Server restart in (%d+) minutes?%. Land to claim your XP%.$",
+          "Перезапуск сервера через {1} мин. Совершите посадку, чтобы получить XP." },
+        { "^SRS radio: ([%d%.]+) MHz (%u%u)$", "Связь SRS: {1} МГц {2}" },
         ------------------------------------------------------------------ menus
         { "^(.-) %((%d+)%) %+(%-?%d+)/min for (%d+)min$", "{1} ({2}) +{3}/мин на {4} мин", { [1] = "TERM" } },
         { "^(.+) %((%d+)%)$", "{1} ({2})", { [1] = "TERM" } },

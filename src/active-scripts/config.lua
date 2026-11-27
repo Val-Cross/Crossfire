@@ -64,11 +64,16 @@ Config = {
         -- (bool) when a coalition wins, delete the mission
         -- progress save file (user XP/rank data is kept) and restart the mission.
         -- Intended for dedicated servers running the mission on a loop.
-        reset_on_mission_end = false,
+        reset_on_mission_end = true,
 
         -- (int) (seconds) delay between the win announcement and the restart, so
         -- players can read the result before the mission reloads
         reset_delay = 60,
+
+        -- (int) (seconds) timed restart: warns players, saves and restarts the
+        -- mission after this much mission time. 0 = off, minimum 10 minutes.
+        -- Uses the same restart trigger as the reset above.
+        restart_interval = 6*60*60,
     },
 
     -- (table)
@@ -502,8 +507,10 @@ Config = {
         -- (int) maximum number of players (including leader) in a joint operation
         joint_op_max_members = 8,
     },
-    -- (bool) enables/disables the Jupiter command system
-    jupiter_enabled = true,
+    -- (bool) enables/disables the Jupiter command system. Off by default: set a
+    -- password before turning it on, or any player can run admin commands.
+    -- On a server, set both values in config.json so the password stays private.
+    jupiter_enabled = false,
     -- (string) password required before the -, example password = "12" then the
     -- command is 12-discover
     jupiter_password = "",
@@ -706,7 +713,7 @@ Config = {
         xp_lost_per_kill_fatricide = 1000,
 
         -- (int)
-        naval_stike_xp_required = 8000,
+        naval_stike_xp_required = 5000,
 
         -- (number) Joint operation reward bonuses (%) bonus to XP and tokens when
         -- playing joint operations (multiplier applied to XP)
@@ -714,26 +721,27 @@ Config = {
 
         -- (table<enum,int>)
         xp_required = {
+            -- values are set for a small server (about 5 players)
             -- (int)
             [AITaskTypes.JTAC]           = 0,
             -- (int)
-            [AITaskTypes.RECON]          = 2000,
+            [AITaskTypes.RECON]          = 1000,
             -- (int)
-            [AITaskTypes.CAP]            = 5000,
-            -- (int) (Major milestone)
-            [AITaskTypes.CAS]            = 10000,
-            -- (int) Technical Sergeant
-            [AITaskTypes.TANKER]         = 12000,
+            [AITaskTypes.CAP]            = 1000,
             -- (int)
-            [AITaskTypes.STRIKE]         = 15000,
-            -- (int) ~25 hours
-            [AITaskTypes.SEAD]           = 20000,
+            [AITaskTypes.CAS]            = 2500,
             -- (int)
-            [AITaskTypes.CAPTURE_HELO]   = 5000,
+            [AITaskTypes.TANKER]         = 2500,
             -- (int)
-            [AITaskTypes.RESUPPLY_CARGO] = 40000,
-            -- (int) ~70 hours
-            [AITaskTypes.AWACS]          = 60000,
+            [AITaskTypes.STRIKE]         = 5000,
+            -- (int)
+            [AITaskTypes.SEAD]           = 5000,
+            -- (int)
+            [AITaskTypes.CAPTURE_HELO]   = 1000,
+            -- (int)
+            [AITaskTypes.RESUPPLY_CARGO] = 8000,
+            -- (int)
+            [AITaskTypes.AWACS]          = 8000,
         },
 
         -- (table<int,table>)
@@ -1460,13 +1468,13 @@ Config = {
     -- (table)
     motd = {
         -- (bool) enables/disables the MOTD system
-        enable = false,
+        enable = true,
         -- (int) (seconds) how long the MOTD is displayed for
-        display_time = 5,
+        display_time = 20,
         -- (int) (seconds) how often the MOTD is displayed, set to 0 to disable repeating
-        period = 30,
+        period = 30*60,
         -- (string) Message
-        message = "Crossfire MOTD, this message will repeat itself."
+        message = "SRS radio: 124.000 MHz AM"
     },
 
     -- (table)

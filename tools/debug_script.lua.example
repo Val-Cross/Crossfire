@@ -16,6 +16,8 @@ end
 
 loadModule("Enums.lua")
 loadModule("config.lua")
+loadModule("Localization.lua")
+loadModule("TimedRestart.lua")
 loadModule("Utils.lua")
 loadModule("EraEquipment.lua")
 loadModule("CTLD.lua")
