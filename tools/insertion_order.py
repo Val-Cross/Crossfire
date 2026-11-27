@@ -15,6 +15,7 @@ RELEASE_DIR = os.path.join(SRC_DIR, "release-scripts")
 INSERTION_ORDER = [
     ("--**ENUMS**--", "Enums", ACTIVE_DIR),
     ("--**CONFIG**--", "config", ACTIVE_DIR),
+    ("--**LOCALIZATION**--", "Localization", ACTIVE_DIR),
     ("--**UTILS**--", "Utils", ACTIVE_DIR),
     ("--**ERAEQUIPMENT**--", "EraEquipment", ACTIVE_DIR),
     ("--**CTLD**--", "CTLD", ACTIVE_DIR),

@@ -25,6 +25,10 @@ Config = {
     -- this config (will use default values instead)
     _enable_external_config = true,
 
+    -- (string) language of all text shown to players, applies to the whole server
+    -- "ru" = Russian (default, also used if this setting is missing), "en" = English
+    language = "ru",
+
     -- (table)
     persistence = {
         -- (bool) enables or not persistence, has authority over everything below in
