@@ -3542,6 +3542,47 @@ EraSystem = {} do
         return list
     end
 
+    -- Default aircraft split between the sides, no type on both except the AI JTAC drone.
+    -- Includes every aircraft the AI task templates of that side fly.
+    local default_module_split = {
+        BLUE = {
+            "F-15C", "F-14A-135-GR", "F-14A-135-GR-Early", "F-14B", "F-14BU", "M-2000C",
+            "F-16C_50", "FA-18C_hornet", "F-15ESE",
+            "A-10C_2", "A-10C", "A-10A", "AV8BNA", "AJS37",
+            "UH-1H", "CH-47Fbl1", "AH-64D_BLK_II", "OH58D",
+            "C-130J-30", "C-101CC",
+            -- AI only
+            "E-3A", "KC-135", "KC135MPRS", "MQ-9 Reaper",
+        },
+        RED = {
+            "Su-27", "Su-33", "J-11A",
+            "MiG-29 Fulcrum", "MiG-29A", "MiG-29S", "MiG-29G", "MiG-21Bis",
+            "JF-17", "F-4E-45MC", "F-5E-3", "F-5E-3_FC", "Mirage-F1M-CE", "Mirage-F1M-EE",
+            "Su-25T", "Su-25",
+            "Mi-8MT", "Mi-24P", "Ka-50_3", "Ka-50",
+            "SA342M", "SA342L", "SA342Mistral", "SA342Minigun",
+            "L-39C", "L-39ZA",
+            -- AI only
+            "Su-24M", "Su-24MR", "A-50", "IL-78M", "IL-76MD", "MQ-9 Reaper",
+        },
+    }
+
+    -- The default split applies when Config.era_system.module_split is on (not set: on for Syria),
+    -- both enabled_aircraft lists are empty, and Modern is the only selected era.
+    ---@param side coalition.side|nil
+    ---@return string[]|nil list
+    local function getDefaultSplit(side)
+        local setting = Config.era_system.module_split
+        if setting == nil then setting = env.mission.theatre == Theatres.SYRIA end
+        if setting ~= true then return nil end
+        if #getAircraftWhitelist(coalition.side.BLUE) > 0 or #getAircraftWhitelist(coalition.side.RED) > 0 then return nil end
+        local eras = EraSystem.getSelectedEras()
+        if #eras ~= 1 or eras[1] ~= Eras.MODERN then return nil end
+        if side == coalition.side.BLUE then return default_module_split.BLUE end
+        if side == coalition.side.RED then return default_module_split.RED end
+        return nil
+    end
+
     local acft_err_warned = {}
     ---@param side coalition.side|nil nil is unrestricted (all era aircraft)
     ---@return table<string, boolean> set keyed by DCS type string
@@ -3549,7 +3590,14 @@ EraSystem = {} do
         local era_aircraft = EraSystem.getEraAircraft()
         local enabled = getAircraftWhitelist(side)
         if #enabled == 0 then
-            return era_aircraft
+            local split = getDefaultSplit(side)
+            if not split then return era_aircraft end
+            -- limits aircraft only: weapon stocking follows the config lists, which stay empty
+            local split_set = {}
+            for _, aircraft in ipairs(split) do
+                if era_aircraft[aircraft] then split_set[aircraft] = true end
+            end
+            return split_set
         end
         local set = {}
         for _, aircraft in ipairs(enabled) do

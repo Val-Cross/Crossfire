@@ -1029,6 +1029,47 @@ do
 
         end -- scenario.assigned_zones branch
 
+        -- Balanced start: equal number of areas for BLUE and RED, divided across the line between the
+        -- main airbases. Missing settings (older config.json) mean: on for Syria, off elsewhere.
+        local balanced_start = Config.theatre.balanced_start
+        if balanced_start == nil then balanced_start = current_theatre == Theatres.SYRIA end
+        local start_level = tonumber(Config.theatre.start_level)
+        if start_level == nil then start_level = current_theatre == Theatres.SYRIA and 4 or 0 end
+        start_level = math.min(4, math.floor(start_level)) -- 0 or less keeps the original random levels
+
+        if balanced_start then
+            local ax, az = red_x - blue_x, red_z - blue_z
+            local function along(z) return (z.zone.point.x - blue_x) * ax + (z.zone.point.z - blue_z) * az end
+            table.sort(active_zones, function(a, b)
+                local pa, pb = along(a), along(b)
+                if pa == pb then return a.name < b.name end
+                return pa < pb
+            end)
+
+            -- With an odd number of areas, leave out the one furthest behind the RED side
+            if #active_zones % 2 == 1 then
+                local drop = #active_zones
+                for i = #active_zones, 1, -1 do
+                    if not active_zones[i].zone_type then drop = i break end
+                end
+                MissionLogger:info("Balanced start: leaving out area " .. active_zones[drop].name)
+                active_zones[drop].side = coalition.side.NEUTRAL
+                table.remove(active_zones, drop)
+            end
+
+            blue_pool, red_pool = {}, {}
+            local half = math.floor(#active_zones / 2)
+            for i, zone in ipairs(active_zones) do
+                zone.side = i <= half and coalition.side.BLUE or coalition.side.RED
+                if not zone.zone_type then
+                    table.insert(i <= half and blue_pool or red_pool, zone)
+                end
+            end
+            stats.blue_zones = 1 + half
+            stats.red_zones = 1 + #active_zones - half
+            MissionLogger:info(string.format("Balanced start: %d BLUE areas, %d RED areas.", stats.blue_zones, stats.red_zones))
+        end
+
         -- Assign zone types (Logistics & Randoms)
         local function assignTypesToPool(pool, home)
             if #pool == 0 then return end
@@ -1218,8 +1259,10 @@ do
                 end
             end
 
-            -- Randomize level
-            if not zone.level then
+            -- Fixed start level, or randomize
+            if start_level > 0 then
+                zone.level = start_level
+            elseif not zone.level then
                 local _, dist = zone:getClosestZone(utils.getEnemyCoalition(zone.side), nil, nil, false)
                 if dist and dist < 50000 then
                     local rnd = rng_int(1,100)

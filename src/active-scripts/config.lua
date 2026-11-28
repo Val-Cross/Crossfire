@@ -99,6 +99,10 @@ Config = {
             blue_coalition = {},
         },
 
+        -- (bool) REQUIRES A NEW CAMPAIGN. fixed aircraft split between the sides, used while both
+        -- lists in enabled_aircraft are empty. Not set: on for Syria only
+        -- module_split = true,
+
         -- (table<string>)
         restricted_weapons = {
             "weapons.bombs.RN-24",
@@ -819,6 +823,10 @@ Config = {
         },
         -- (int) REQUIRES MISSION RESTART. seed determines scenario selection, zone types and levels. Use -1 for random seed
         seed = 1972,
+        -- (bool) REQUIRES A NEW CAMPAIGN. same number of areas for BLUE and RED. Not set: on for Syria only
+        -- balanced_start = true,
+        -- (int) REQUIRES A NEW CAMPAIGN. starting level 1-4 of every area, 0 = random. Not set: 4 on Syria only
+        -- start_level = 4,
         -- (table)  REQUIRES MISSION RESTART
         sam_classification_thresholds = {
             -- (int) (%) rolls below this : SHORT RANGE SAM
