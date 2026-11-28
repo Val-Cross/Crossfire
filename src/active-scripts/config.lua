@@ -329,6 +329,12 @@ Config = {
                 "MosquitoFBMkVI",
                 "I-16",
                 "La-7",
+                "F-14A-135-GR-Early",
+                "A-10C",
+                "OH58D",
+                "Mirage-F1M-CE",
+                "Mirage-F1M-EE",
+                "L-39C",
             },
             -- (table<string>)
             [OperationTypes.DEAD] = {
@@ -348,6 +354,9 @@ Config = {
                 "F-4E-45MC",
                 "Mirage-F1CE",
                 "Mirage-F1EE",
+                "A-10C",
+                "Mirage-F1M-CE",
+                "Mirage-F1M-EE",
             },
             -- (table<string>)
             [OperationTypes.STRIKE] = {
@@ -390,6 +399,11 @@ Config = {
                 "MosquitoFBMkVI",
                 "I-16",
                 "La-7",
+                "A-10C",
+                "OH58D",
+                "Mirage-F1M-CE",
+                "Mirage-F1M-EE",
+                "L-39C",
             },
             -- (table<string>)
             [OperationTypes.RUNWAY_BOMBING] = {
@@ -412,6 +426,9 @@ Config = {
                 "MosquitoFBMkVI",
                 "P-47D-30",
                 "P-47D-40",
+                "F-14A-135-GR-Early",
+                "Mirage-F1M-CE",
+                "Mirage-F1M-EE",
             },
             -- (table<string>)
             [OperationTypes.CAP] = {
@@ -452,6 +469,15 @@ Config = {
                 "MosquitoFBMkVI",
                 "I-16",
                 "La-7",
+                "Su-27",
+                "Su-33",
+                "J-11A",
+                "MiG-29 Fulcrum",
+                "MiG-29S",
+                "MiG-29G",
+                "F-14A-135-GR-Early",
+                "Mirage-F1M-CE",
+                "Mirage-F1M-EE",
             },
             -- (table<string>)
             [OperationTypes.INTERCEPT] = {
@@ -491,6 +517,15 @@ Config = {
                 "SpitfireLFMkIXCW",
                 "I-16",
                 "La-7",
+                "Su-27",
+                "Su-33",
+                "J-11A",
+                "MiG-29 Fulcrum",
+                "MiG-29S",
+                "MiG-29G",
+                "F-14A-135-GR-Early",
+                "Mirage-F1M-CE",
+                "Mirage-F1M-EE",
             },
             -- (table<string>)
             [OperationTypes.SEAD] = {
@@ -506,6 +541,9 @@ Config = {
                 "F-4E-45MC",
                 "Mirage-F1CE",
                 "Mirage-F1EE",
+                "A-10C",
+                "Mirage-F1M-CE",
+                "Mirage-F1M-EE",
             },
         },
         -- (int) maximum number of players (including leader) in a joint operation
