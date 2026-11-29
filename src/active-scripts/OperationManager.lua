@@ -15,7 +15,8 @@
 ---@field joint_op_members table<number, string>
 ---@field joint_op_join_code number | nil
 ---@field pilot_position vec3 | nil
----@field smoke_spawned boolean | nil
+---@field smoke_time number | nil
+---@field signal_sent boolean | nil
 ---@field load_zone_name string | nil
 ---@field strategic_manifest table[] | nil
 ---@field strategic_manifest_text string | nil
@@ -55,6 +56,7 @@ do
             side = side,
             home_airbase = home_airbase,
             downed_pilots = {},
+            recent_ejections = {},
             available_operations = {},
             active_operations = {},
             last_generation_time = 0, -- Cache timestamp
@@ -66,6 +68,14 @@ do
             world.addEventHandler(OperationManager.EventHandler)
             OperationManager._handler_registered = true
         end
+        timer.scheduleFunction(function(_, time)
+            local ok, err = pcall(obj.checkRescueSignals, obj)
+            if not ok and not obj.signal_error_logged then
+                obj.signal_error_logged = true
+                MissionLogger:error("Rescue signal check failed: " .. tostring(err))
+            end
+            return time + 2
+        end, nil, timer.getTime() + 2)
         return obj
     end
 
@@ -177,6 +187,66 @@ do
         if operation and operation.marker_id then
             trigger.action.removeMark(operation.marker_id)
             operation.marker_id = nil
+        end
+    end
+
+    --- DCS marker smoke burns for 5 minutes.
+    function OperationManager:isRescueSmokeBurning(operation)
+        return operation.smoke_time ~= nil and timer.getTime() - operation.smoke_time < 300
+    end
+
+    function OperationManager:launchRescueSmoke(operation)
+        trigger.action.smoke(operation.pilot_position, trigger.smokeColor.Blue)
+        operation.smoke_time = timer.getTime()
+    end
+
+    --- Rescue operations are flown by helicopters, limited to the CSAR aircraft filter if one is set.
+    ---@param unit Unit
+    function OperationManager:canFlyRescue(unit)
+        local desc = unit:getDesc()
+        if not (desc and desc.category == Unit.Category.HELICOPTER) then return false end
+        local filter = Config.operations.aircraft_filter and Config.operations.aircraft_filter[OperationTypes.CSAR]
+        if not filter then return true end
+        return utils.tableContains(filter, unit:getTypeName())
+    end
+
+    --- No rescue for an ejection on the ground, and only one per aircraft (two-seaters).
+    ---@param unit Unit
+    function OperationManager:isRescueNeeded(unit)
+        if unit.inAir then
+            local ok, airborne = pcall(unit.inAir, unit)
+            if ok and airborne == false then return false end
+        end
+        local ok, name = pcall(function() return unit:getName() end)
+        if ok and name then
+            local now = timer.getTime()
+            local last = self.recent_ejections[name]
+            if last and now - last < 60 then return false end
+            self.recent_ejections[name] = now
+        end
+        return true
+    end
+
+    --- The downed pilot fires a smoke signal when the assigned helicopter comes close, and
+    --- again whenever that smoke has burned out while the helicopter is still close.
+    function OperationManager:checkRescueSignals()
+        local range = Config.operations.csar_signal_range or 1500
+        if range <= 0 then return end
+        for _, op in ipairs(self.active_operations) do
+            if op.type == OperationTypes.CSAR and op.pilot_position then
+                local unit = Unit.getByName(op.assigned_unit_name)
+                if unit and unit:isExist() then
+                    local dist = mist.utils.get2DDist(unit:getPoint(), op.pilot_position)
+                    if dist <= range and (not op.signal_sent or not self:isRescueSmokeBurning(op)) then
+                        op.signal_sent = true
+                        self:launchRescueSmoke(op)
+                        local unit_id = unit:getID()
+                        trigger.action.outTextForUnit(unit_id, string.format(
+                            "Downed pilot: I hear your helicopter! Blue smoke is out.\nDistance to pilot: %.0fm", dist), 20)
+                        trigger.action.outSoundForUnit(unit_id, "radio_txrx.ogg")
+                    end
+                end
+            end
         end
     end
 
@@ -292,6 +362,12 @@ do
                 local dist = mist.utils.get2DDist(player_pos, active_mission.pilot_position)
                 outtxt = outtxt .. string.format("\n\nDistance to pilot: %.0fm", dist)
                 outtxt = outtxt .. string.format("\nRequired proximity: %dm", Config.operations.csar_rescue_radius or 50)
+            end
+            if self:isRescueSmokeBurning(active_mission) then
+                outtxt = outtxt .. "\n\nBlue smoke is still burning at the pilot's location."
+            else
+                self:launchRescueSmoke(active_mission)
+                outtxt = outtxt .. "\n\nFresh blue smoke deployed at the pilot's location."
             end
             trigger.action.outTextForUnit(unit_id, outtxt, 120)
             trigger.action.outSoundForUnit(unit_id, "radio_txrx.ogg")
@@ -607,7 +683,7 @@ do
             if eject_unit and eject_unit.getPoint and eject_unit.getCoalition then
                 local eject_pos = eject_unit:getPoint()
 
-                if self.side == eject_unit:getCoalition() then
+                if self.side == eject_unit:getCoalition() and self:isRescueNeeded(eject_unit) then
                     table.insert(self.downed_pilots, eject_pos)
                     MissionLogger:info("Recorded downed pilot")
                     MissionLogger:info(eject_pos)
@@ -848,27 +924,23 @@ do
 
         -- CSAR operations for downed pilots
         if #self.downed_pilots > 0 then
-            -- Check if we already have a CSAR operation for each downed pilot
-            local csar_count = 0
-            for _, op in ipairs(self.available_operations) do
-                if op.type == OperationTypes.CSAR then
-                    csar_count = csar_count + 1
+            -- Exactly one operation, available or active, for each downed pilot
+            local covered = {}
+            for _, list in ipairs({ self.available_operations, self.active_operations }) do
+                for _, op in ipairs(list) do
+                    if op.type == OperationTypes.CSAR and op.pilot_position then
+                        covered[op.pilot_position] = true
+                    end
                 end
             end
-            for _, active_op in ipairs(self.active_operations) do
-                if active_op.type == OperationTypes.CSAR then
-                    csar_count = csar_count + 1
-                end
-            end
-            
-            -- Create CSAR operations for pilots that don't have one yet
-            while csar_count < #self.downed_pilots do
-                local csar_op = self:createCSAROperation()
-                if csar_op then
-                    table.insert(self.available_operations, csar_op)
-                    csar_count = csar_count + 1
-                else
-                    break
+
+            for _, pilot in ipairs(self.downed_pilots) do
+                if not covered[pilot] then
+                    local csar_op = self:createCSAROperation(pilot)
+                    if csar_op then
+                        table.insert(self.available_operations, csar_op)
+                        covered[pilot] = true
+                    end
                 end
             end
         end
@@ -1148,11 +1220,9 @@ do
         return op
     end
 
-    function OperationManager:createCSAROperation()
-        if #self.downed_pilots == 0 then return nil end
-
-        -- Get the first downed pilot position
-        local pilot_pos = self.downed_pilots[1]
+    ---@param pilot_pos vec3 an entry of self.downed_pilots
+    function OperationManager:createCSAROperation(pilot_pos)
+        if not pilot_pos then return nil end
         -- set the y coord to ground level
         pilot_pos.y = land.getHeight({x = pilot_pos.x, y = pilot_pos.z})
 
@@ -1165,7 +1235,7 @@ do
             target_zone_name = "CSAR Location", -- Special identifier for CSAR
             operation_name = operations_name[math.random(#operations_name)],
             pilot_position = pilot_pos, -- Store the actual position
-            smoke_spawned = false, -- Track if smoke has been spawned
+            smoke_time = nil, -- when smoke was last launched at the pilot
             is_joint_op = false, -- CSAR is typically solo but can be changed
             joint_op_leader_id = nil,
             joint_op_leader_name = nil,
@@ -2319,6 +2389,12 @@ do
             return
         end
 
+        if accepted_mission.type == OperationTypes.CSAR and not self:canFlyRescue(unit) then
+            trigger.action.outTextForUnit(unit_id, "This aircraft cannot take rescue operations. A rescue helicopter is required.", 10)
+            trigger.action.outSoundForUnit(unit_id,"radio_txrx.ogg")
+            return
+        end
+
         
 
         -- Check if the target zone was taken by someone else between the time the menu was generated and now.
@@ -2474,16 +2550,17 @@ do
         -- Handle CSAR-specific activation
         if accepted_mission.type == OperationTypes.CSAR then
             -- Spawn smoke at pilot location
-            if not accepted_mission.smoke_spawned then
-                trigger.action.smoke(accepted_mission.pilot_position, trigger.smokeColor.Blue)
-                accepted_mission.smoke_spawned = true
-            end
+            self:launchRescueSmoke(accepted_mission)
             
             local lat, lon = coord.LOtoLL(accepted_mission.pilot_position)
             local mgrs = coord.LLtoMGRS(lat, lon)
             outtxt = outtxt .. string.format("\n\nApproximate pilot location:\n%s\n%s\nMGRS: %s", 
                 mist.tostringLL(lat, lon, 4), mist.tostringLL(lat, lon, 4, true), mist.tostringMGRS(mgrs, 4))
             outtxt = outtxt .. "\n\nSmoke has been deployed near the pilot's location."
+            local signal_range = Config.operations.csar_signal_range or 1500
+            if signal_range > 0 then
+                outtxt = outtxt .. string.format("\nThe pilot will signal with smoke again when you are within %d m.", signal_range)
+            end
             outtxt = outtxt .. string.format("\n\nLand within %dm of the pilot to complete the rescue.", Config.operations.csar_rescue_radius or 50)
         elseif accepted_mission.type == OperationTypes.STRATEGIC_AIRLIFT then
 
@@ -2684,8 +2761,7 @@ do
                             if op.type == OperationTypes.CSAR and op.pilot_position then
                                 for j = #self.downed_pilots, 1, -1 do
                                     local pilot_pos = self.downed_pilots[j]
-                                    -- Check if this is the same pilot (within 1 meter tolerance)
-                                    if pilot_pos and mist.utils.get3DDist(pilot_pos, op.pilot_position) < 1 then
+                                    if pilot_pos == op.pilot_position then
                                         table.remove(self.downed_pilots, j)
                                         MissionLogger:info("Removed rescued pilot from downed_pilots list")
                                         break

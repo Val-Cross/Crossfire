@@ -163,6 +163,9 @@ Config = {
         max_distance_to_frontline_for_airdrops = 100*1000,
         -- (int) (meters) distance from downed pilot required to complete rescue
         csar_rescue_radius = 50,
+        -- (int) (meters) the downed pilot fires a smoke signal when the rescue helicopter
+        -- comes this close, 0 = off
+        csar_signal_range = 1500,
         -- (int) number of aircraft/helicopters to destroy to complete INTERCEPT
         intercept_required_kills = 2,
         -- (int) (meters) max distance from friendly zone to enemy zone for INTERCEPT
