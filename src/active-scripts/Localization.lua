@@ -343,6 +343,9 @@
         ["You are the operation leader. Use 'Cancel Operation' to abort."] = "Вы командир операции. Чтобы прервать её, выберите «Отменить операцию».",
         ["You have left the joint operation."] = "Вы вышли из совместной операции.",
         ["Invalid operation code."] = "Неверный код операции.",
+        ["CAS: no known target near the front right now. Recon can find new ones."] =
+            "Поддержка войск (CAS): у фронта сейчас нет разведанных целей. Новые найдёт разведка.",
+        ["Operation Aborted: no enemy troops left at the target."] = "Операция прервана: у цели не осталось войск противника.",
         ["Operation Aborted: target is already discovered."] = "Операция прервана: цель уже разведана.",
         ["Strategic Airlift unavailable: CTLD is not initialized."] = "Стратегическая перевозка недоступна: CTLD не запущен.",
         ["Strategic Airlift requires a CTLD-supported transport aircraft."] = "Для стратегической перевозки нужен транспортный самолёт или вертолёт с поддержкой CTLD.",
@@ -653,6 +656,7 @@
         { "^(Deep strike) (.-) operation failed, operative left%.$", "Операция {2} провалена: участник вышел. Тип: {1}", { [1] = "OPTYPE" } },
         { "^(%a+) (.-) operation failed, operative left%.$", "Операция {2} провалена: участник вышел. Тип: {1}", { [1] = "OPTYPE" } },
         { "^Reward: (%d+) XP$", "Награда: {1} XP" },
+        { "^Reward: (%d+) XP, distance: (%d+) km$", "Награда: {1} XP, расстояние: {2} км" },
         { "^Operation code: (%d+)$", "Код операции: {1}" },
         { "^Operation (.-) has been cancelled by the leader%.$", "Командир отменил операцию {1}." },
         { "^Operation (.-) cancelled%.$", "Операция {1} отменена." },

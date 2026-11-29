@@ -166,6 +166,12 @@ Config = {
         -- (int) (meters) the downed pilot fires a smoke signal when the rescue helicopter
         -- comes this close, 0 = off
         csar_signal_range = 1500,
+        -- (int) (meters) helicopters are only offered CAS and Strike targets this close to an
+        -- area held by their side, 0 = no limit. If the enemy has nothing that close, the
+        -- nearest targets are offered
+        helicopter_max_target_depth = 60*1000,
+        -- (int) number of CAS targets a helicopter can choose from
+        helicopter_cas_choices = 3,
         -- (int) number of aircraft/helicopters to destroy to complete INTERCEPT
         intercept_required_kills = 2,
         -- (int) (meters) max distance from friendly zone to enemy zone for INTERCEPT

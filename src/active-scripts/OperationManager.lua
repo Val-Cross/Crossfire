@@ -15,6 +15,7 @@
 ---@field joint_op_members table<number, string>
 ---@field joint_op_join_code number | nil
 ---@field pilot_position vec3 | nil
+---@field helicopter_only boolean | nil
 ---@field smoke_time number | nil
 ---@field signal_sent boolean | nil
 ---@field load_zone_name string | nil
@@ -775,6 +776,10 @@ do
                     elseif op.type ~= OperationTypes.RECON and op.type ~= OperationTypes.DEEP_RECON and not is_discovered then
                         remove_op = true
                     end
+
+                    if op.helicopter_only and not self:zoneHasLivingGroups(zone) then
+                        remove_op = true
+                    end
                 end
             end
 
@@ -919,6 +924,31 @@ do
                         end
                     end
                 end
+            end
+        end
+
+        -- CAS for helicopters in areas that otherwise offer only a Strike. An ordinary CAS on the
+        -- same area replaces it
+        local has_cas = {}
+        for _, op in ipairs(self.available_operations) do
+            if op.type == OperationTypes.CAS and not op.helicopter_only then has_cas[op.target_zone_name] = true end
+        end
+        for i = #self.available_operations, 1, -1 do
+            local op = self.available_operations[i]
+            if op.helicopter_only then
+                if has_cas[op.target_zone_name] then
+                    table.remove(self.available_operations, i)
+                else
+                    has_cas[op.target_zone_name] = true
+                end
+            end
+        end
+        for _, zone in ipairs(sorted_zones) do
+            if zone.side == enemy_coalition and discovered_zones_set[zone.name]
+            and not has_cas[zone.name] and self:needsHelicopterCAS(zone) then
+                local op = self:createCASOperation(zone)
+                op.helicopter_only = true
+                table.insert(self.available_operations, op)
             end
         end
 
@@ -1998,6 +2028,70 @@ do
         return op
     end
 
+    function OperationManager:isHelicopterUnit(unit)
+        local desc = unit.getDesc and unit:getDesc()
+        return desc ~= nil and desc.category == Unit.Category.HELICOPTER
+    end
+
+    --- Operation types without an aircraft filter are open to every aircraft.
+    function OperationManager:isOperationTypeAllowed(op_type, unit_type)
+        local filter = Config.operations.aircraft_filter and Config.operations.aircraft_filter[op_type]
+        if not filter then return true end
+        return utils.tableContains(filter, unit_type)
+    end
+
+    --- Distance from a point to an operation's target, used to order the operation list.
+    function OperationManager:getOperationDistance(operation, point)
+        local target = self:getOperationTargetPoint(operation)
+        if not target then return math.huge end
+        return mist.utils.get2DDist(point, target)
+    end
+
+    --- Distance from an area to the nearest area held by this side.
+    function OperationManager:getZoneDepth(zone)
+        local best = math.huge
+        for _, other in ipairs(zones) do
+            if other.side == self.side then
+                best = math.min(best, mist.utils.get2DDist(zone.zone.point, other.zone.point))
+            end
+        end
+        return best
+    end
+
+    --- How deep helicopter CAS and Strike targets may lie, nil = no limit. When the enemy has no
+    --- ground target that close, the limit moves out to the nearest one.
+    function OperationManager:getHelicopterDepthLimit()
+        local limit = Config.operations.helicopter_max_target_depth or 60000
+        if limit <= 0 then return nil end
+        local enemy = utils.getEnemyCoalition(self.side)
+        local nearest = math.huge
+        for _, zone in ipairs(zones) do
+            if zone.side == enemy and zone.zone_type ~= ZoneTypes.SAMSITE then
+                nearest = math.min(nearest, self:getZoneDepth(zone))
+            end
+        end
+        if nearest > limit and nearest < math.huge then limit = nearest + 10000 end
+        return limit
+    end
+
+    function OperationManager:zoneHasLivingGroups(zone)
+        for _, group_name in ipairs(zone.linked_groups or {}) do
+            local group = Group.getByName(group_name)
+            if group and group:isExist() and group:getSize() > 0 then return true end
+        end
+        return false
+    end
+
+    --- Areas that offer only a Strike (intact FARP, ammunition depot or comms tower) also offer
+    --- helicopters CAS against the troops there.
+    function OperationManager:needsHelicopterCAS(zone)
+        local strike_only =
+            (zone.zone_type == ZoneTypes.FARP and zone.linked_statics ~= nil and #zone.linked_statics > 0)
+            or (zone.zone_type == ZoneTypes.LOGISTICS and zone.ammo_depot_intact == true)
+            or (zone.zone_type == ZoneTypes.COMMS and zone.comms_tower_intact == true)
+        return strike_only and self:zoneHasLivingGroups(zone)
+    end
+
     ---@param unit Unit
     ---@param show_joint_op_only boolean|nil -- If true, only show operations that support joint operations
     function OperationManager:showAvailableOperations(unit, show_joint_op_only)
@@ -2009,32 +2103,30 @@ do
         local unit_supported_operations = {}
         local unit_type = unit:getTypeName()
         
-        -- Filter operations based on distance from home base
-        table.sort(self.available_operations, function(a, b)
-            local zone_a = ZoneHandler.getFromName(a.target_zone_name)
-            local zone_b = ZoneHandler.getFromName(b.target_zone_name)
-            if not zone_a or not zone_b then return false end
-            local dist_a = mist.utils.get2DDist(self.home_airbase.zone.point, zone_a.zone.point)
-            local dist_b = mist.utils.get2DDist(self.home_airbase.zone.point, zone_b.zone.point)
-            return dist_a < dist_b
-        end)
+        -- Helicopters get the targets nearest to them, other aircraft those nearest the main airbase
+        local is_helicopter = self:isHelicopterUnit(unit)
+        local reference = is_helicopter and unit:getPoint() or self.home_airbase.zone.point
+        local depth_limit = is_helicopter and self:getHelicopterDepthLimit() or nil
+
+        local distances = {}
+        local ordered = {}
+        for _, op in ipairs(self.available_operations) do
+            distances[op] = self:getOperationDistance(op, reference)
+            table.insert(ordered, op)
+        end
+        table.sort(ordered, function(a, b) return distances[a] < distances[b] end)
 
         -- Filter operations based on aircraft_filter configuration
-        for _, op in ipairs(self.available_operations) do
-            local is_allowed = true
-
-            -- Check if there's a filter for this operation type, if not allow it
-            if Config.operations.aircraft_filter and Config.operations.aircraft_filter[op.type] then
-                -- Filter exists for this operation type, check if unit type is in the list
+        for _, op in ipairs(ordered) do
+            local is_allowed = self:isOperationTypeAllowed(op.type, unit_type)
+            if op.helicopter_only and not is_helicopter then
                 is_allowed = false
-                for _, allowed_type in ipairs(Config.operations.aircraft_filter[op.type]) do
-                    if unit_type == allowed_type then
-                        is_allowed = true
-                        break
-                    end
-                end
             end
-            -- If no filter exists for this operation type, all aircraft are allowed (is_allowed remains true)
+            if is_allowed and depth_limit
+            and (op.type == OperationTypes.CAS or op.type == OperationTypes.STRIKE) then
+                local zone = ZoneHandler.getFromName(op.target_zone_name)
+                is_allowed = zone ~= nil and self:getZoneDepth(zone) <= depth_limit
+            end
 
             if is_allowed then
                 table.insert(unit_supported_operations, op)
@@ -2048,15 +2140,17 @@ do
         end
         
 
-        local operation_types_displayed = {}
+        local cas_choices = is_helicopter and (Config.operations.helicopter_cas_choices or 3) or 1
+        local max_displayed = is_helicopter and 10 or 8
+        local shown_per_type = {}
         local operations_displayed = 0
         for _, op in ipairs(unit_supported_operations) do
-            if operations_displayed >= 8 then
+            if operations_displayed >= max_displayed then
                 break
             end
             if show_joint_op_only and not op.is_joint_op then
                 -- Skip non-joint operations if filtering for joint ops only
-            elseif not utils.tableContains(operation_types_displayed, op.type) then
+            elseif (shown_per_type[op.type] or 0) < (op.type == OperationTypes.CAS and cas_choices or 1) then
                 local tgt_zone = op.target_zone_name
                 if op.type == OperationTypes.RECON or op.type == OperationTypes.DEEP_RECON then
                     tgt_zone = "Undiscovered Location"
@@ -2071,13 +2165,20 @@ do
                 end
 
                 outtext = outtext .. "\n Reward: " .. (op.xp_reward or 500) .. " XP"
+                if is_helicopter and distances[op] < math.huge then
+                    outtext = outtext .. string.format(", distance: %d km", math.floor(distances[op] / 1000 + 0.5))
+                end
                 outtext = outtext .. "\n Operation code: " .. op.code
                 operations_displayed = operations_displayed + 1
-                table.insert(operation_types_displayed, op.type)
+                shown_per_type[op.type] = (shown_per_type[op.type] or 0) + 1
             end
         end
+        if is_helicopter and not shown_per_type[OperationTypes.CAS]
+        and self:isOperationTypeAllowed(OperationTypes.CAS, unit_type) then
+            outtext = outtext .. "\n\n CAS: no known target near the front right now. Recon can find new ones."
+        end
         local unit_id = unit:getID()
-        trigger.action.outTextForUnit(unit_id, outtext, 30)
+        trigger.action.outTextForUnit(unit_id, outtext, is_helicopter and 45 or 30)
         trigger.action.outSoundForUnit(unit_id,"radio_txrx.ogg")
     end
 
@@ -2337,7 +2438,7 @@ do
     ---@param zone_name string
         function OperationManager:isMissionProposed(zone_name)
             for _, op in ipairs(self.available_operations) do
-                if op.target_zone_name == zone_name then
+                if op.target_zone_name == zone_name and not op.helicopter_only then
                     return true
                 end
             end
@@ -2387,6 +2488,16 @@ do
             trigger.action.outTextForUnit(unit_id, "Invalid operation code.", 10)
             trigger.action.outSoundForUnit(unit_id,"radio_txrx.ogg")
             return
+        end
+
+        if accepted_mission.helicopter_only then
+            local zone = ZoneHandler.getFromName(accepted_mission.target_zone_name)
+            if not zone or not self:zoneHasLivingGroups(zone) then
+                table.remove(self.available_operations, mission_index)
+                trigger.action.outTextForUnit(unit_id, "Operation Aborted: no enemy troops left at the target.", 10)
+                trigger.action.outSoundForUnit(unit_id,"radio_txrx.ogg")
+                return
+            end
         end
 
         if accepted_mission.type == OperationTypes.CSAR and not self:canFlyRescue(unit) then
