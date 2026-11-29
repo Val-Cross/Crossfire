@@ -37,6 +37,15 @@ Head into the DCS mission editor, inside the triggers menu (three large columns)
 
 MIST should be loaded by default.
 
+## Smart air defence (optional MOOSE MANTIS)
+
+`CrossfireIADS.lua` puts the SAM sites and early warning radars of both sides under MOOSE MANTIS control.
+MOOSE is not included in this repository. Download `Moose_.lua` (tested with release 2.9.19) from
+[FlightControl-Master/MOOSE](https://github.com/FlightControl-Master/MOOSE) and load it with a `DO SCRIPT FILE`
+trigger action after MIST and before the Crossfire script. Without MOOSE the mission still runs and the SAM
+sites keep the plain DCS behaviour. Settings are in the `iads` block of `config.lua`. Check the MOOSE license
+(GPL-3.0) before redistributing a mission file that includes it.
+
 ## Lua definitions (optional)
 
 For autocomplete and error checking in VS Code, I recommend https://github.com/omltcat/dcs-lua-definitions

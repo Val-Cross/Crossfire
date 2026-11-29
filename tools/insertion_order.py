@@ -37,5 +37,6 @@ INSERTION_ORDER = [
     ("--**WAREHOUSE MANAGER**--", "WarehouseManager", ACTIVE_DIR),
     ("--**ZONE HANDLER**--", "ZoneHandler", ACTIVE_DIR),
     ("--**UNIT COMPOSER**--", "UnitComposer", ACTIVE_DIR),
+    ("--**IADS**--", "CrossfireIADS", ACTIVE_DIR),
     ("--**SCENARIOS**--", "scenarios", ACTIVE_DIR),
 ]

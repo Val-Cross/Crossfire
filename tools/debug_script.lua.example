@@ -1,7 +1,7 @@
 --[[
     debug script
 
-    Assumes MIST is already loaded.
+    Assumes MIST is already loaded. Smart air defence also needs MOOSE (Moose_.lua) loaded before this script.
     Loads each source module individually from disk, prevents manually loading the script every time a change is made
 
     Set SRC below to the absolute path of this repo's src/active-scripts folder on the machine running DCS. DCS requires absolute paths for loadfile.
@@ -38,4 +38,5 @@ loadModule("UnitHandler.lua")
 loadModule("WarehouseManager.lua")
 loadModule("ZoneHandler.lua")
 loadModule("UnitComposer.lua")
+loadModule("CrossfireIADS.lua")
 loadModule("scenarios.lua")

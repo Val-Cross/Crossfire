@@ -1388,6 +1388,9 @@ function ctld.unpack(unit)
             heading = unpack_heading,
         }
         local group_name = "ctld_gr_"..mist.getNextGroupId()
+        if CrossfireIADS then
+            group_name = CrossfireIADS.playerGroupName(group_name, unit:getCoalition(), { unit_table.type })
+        end
         local spawned_group = mist.dynAdd({
             units = {unit_table},
             groupName = group_name,
@@ -1461,6 +1464,11 @@ function ctld.unpack(unit)
             
             -- Spawn the complete group
             local gr_name = "ctld_gr_"..mist.getNextGroupId()
+            if CrossfireIADS then
+                local types = {}
+                for _, gu in ipairs(group_units) do types[#types + 1] = gu.type end
+                gr_name = CrossfireIADS.playerGroupName(gr_name, unit:getCoalition(), types)
+            end
             local spawned_group = mist.dynAdd({
                 units = group_units,
                 country = unit:getCountry(),

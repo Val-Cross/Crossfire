@@ -1475,6 +1475,22 @@ Config = {
         max_aircraft_per_text = 6,
     },
 
+    -- (table) smart air defence (MOOSE MANTIS) over the SAM sites and early warning radars of both sides
+    iads = {
+        -- (bool) false returns every SAM site to the plain DCS behaviour
+        enabled = true,
+        -- (bool) also manage player built Hawk, NASAMS, Patriot batteries and FPS-117 radars
+        manage_player_sams = true,
+        -- (int) (seconds, minimum 5) how often radar contacts and SAM states are updated
+        detection_interval = 10,
+        -- (int) (km) a SAM site farther than this from every friendly early warning radar keeps its radar on
+        ew_coverage_km = 100,
+        -- (int) (km) the same for an airborne friendly AWACS
+        awacs_coverage_km = 200,
+        -- (int) (km) an enemy aircraft this close and in line of sight switches a SAM site on
+        self_defence_km = 15,
+    },
+
     -- -- (ignore)
     -- ATIS_enabled = false,
     -- -- (ignore)

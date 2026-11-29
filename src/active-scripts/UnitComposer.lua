@@ -179,6 +179,11 @@ UnitComposer = {} do
         }
     end
 
+    --- Name tag that hands radar groups to the smart air defence (CrossfireIADS).
+    local function iadsTag(side, kind)
+        return CrossfireIADS and CrossfireIADS.tag(side, kind) or ""
+    end
+
     ---@param side number coalition.side of the zone the SAM belongs to
     ---@param origin vec2
     ---@return number|nil heading_radians
@@ -361,7 +366,7 @@ UnitComposer = {} do
             if entry and country then
                 local facing = enemyFacingHeading(zone.side, origin)
                 local specs = buildSAMUnitSpecs(entry, origin, facing)
-                local group_table = buildGroupTable(name_prefix .. " SAM", specs)
+                local group_table = buildGroupTable(iadsTag(zone.side, "SAM") .. name_prefix .. " SAM", specs)
                 if group_table then
                     out[#out + 1] = { country = country, role = "primary", group_table = group_table }
                 end
@@ -402,7 +407,7 @@ UnitComposer = {} do
             end
             if ewr_entry then
                 local x, y = scatterPos(origin, nil, nil, 10)
-                local gt = buildGroupTable(name_prefix .. " EWR",
+                local gt = buildGroupTable(iadsTag(zone.side, "EWR") .. name_prefix .. " EWR",
                     { { type = ewr_entry.type, x = x, y = y, heading = math.random() * 2 * math.pi } })
                 if gt then out[#out + 1] = { country = ewr_country, role = "primary", group_table = gt } end
             end
@@ -441,7 +446,7 @@ UnitComposer = {} do
             if entry and country then
                 local facing = enemyFacingHeading(zone.side, sam_origin)
                 local specs = buildSAMUnitSpecs(entry, sam_origin, facing)
-                local group_table = buildGroupTable(name_prefix .. " AIRBASE SAM", specs)
+                local group_table = buildGroupTable(iadsTag(zone.side, "SAM") .. name_prefix .. " AIRBASE SAM", specs)
 
                 if group_table then
                     out[#out + 1] = { country = country, role = "airbase_sam", group_table = group_table }

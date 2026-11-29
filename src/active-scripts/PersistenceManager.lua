@@ -936,6 +936,14 @@ do
                             })
                         end
                         
+                        -- saves made before the smart air defence hold untagged names
+                        if CrossfireIADS then
+                            local types = {}
+                            for _, u in ipairs(units_table) do types[#types + 1] = u.type end
+                            saved_asset.group_name = CrossfireIADS.playerGroupName(
+                                saved_asset.group_name, saved_asset.coalition, types)
+                        end
+
                         -- Spawn the group with all its units
                         local spawned_group = mist.dynAdd({
                             units = units_table,
@@ -993,7 +1001,16 @@ do
                                         and Config.ctld.unpacked_asset_prefix ..part.name .. "_" .. u_id
                                         or part.name .. "_" .. u_id
 
+                                    -- a player built early warning radar goes back into the air defence network
+                                    local ewr_name
+                                    if CrossfireIADS then
+                                        local base_name = "ctld_ewr_" .. u_id
+                                        local tagged = CrossfireIADS.playerGroupName(base_name, saved_asset.coalition, { part.name })
+                                        if tagged ~= base_name then ewr_name = tagged end
+                                    end
+
                                     local spawned_group = mist.dynAdd({
+                                        groupName = ewr_name,
                                         units = {{
                                             type = part.name,
                                             unitId = u_id,
