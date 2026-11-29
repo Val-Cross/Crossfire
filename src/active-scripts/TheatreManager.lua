@@ -1502,6 +1502,27 @@ do
         MissionLogger:info("Processing Red Pool...")
         assignTypesToPool(red_pool, red_airbase)
 
+        -- Balanced start: the RED SAM sites get the same range classes as the BLUE SAM sites, so both
+        -- sides start with the same number of long, medium and short range sites. Sites are matched
+        -- by depth: the BLUE site nearest the front with the RED site nearest the front, and so on.
+        if balanced_start then
+            local blue_sites, red_sites = {}, {}
+            -- active_zones is still sorted from the BLUE rear to the RED rear
+            for _, zone in ipairs(active_zones) do
+                if zone.zone_type == ZoneTypes.SAMSITE then
+                    if zone.side == coalition.side.BLUE then
+                        table.insert(blue_sites, 1, zone)
+                    elseif zone.side == coalition.side.RED then
+                        table.insert(red_sites, zone)
+                    end
+                end
+            end
+            for i, zone in ipairs(red_sites) do
+                if blue_sites[i] then zone.sam_classification = blue_sites[i].sam_classification end
+            end
+            MissionLogger:info(string.format("Balanced start: %d BLUE and %d RED SAM sites, range classes matched.", #blue_sites, #red_sites))
+        end
+
         zones = mist.utils.deepCopy(active_zones)
         table.insert(zones, blue_airbase)
         table.insert(zones, red_airbase)
