@@ -397,6 +397,11 @@ do
                 active_mission.operation_name, active_mission.type, active_mission.target_zone_name)
         end
         
+        -- the leader and the members can pass this code on to other players
+        if active_mission.is_joint_op and active_mission.joint_op_join_code then
+            outtxt = outtxt .. string.format("\nJoint operation code: %d", active_mission.joint_op_join_code)
+        end
+
         if active_mission.type ~= OperationTypes.INTERCEPT then
             outtxt = outtxt .. string.format("\n\nCoordinates:\n%s\n%s\nMGRS: %s\n%s",
                 mist.tostringLL(lat, lon, 5), mist.tostringLL(lat, lon, 5, true), mist.tostringMGRS(mgrs, 5),
@@ -2169,6 +2174,9 @@ do
                     outtext = outtext .. string.format(", distance: %d km", math.floor(distances[op] / 1000 + 0.5))
                 end
                 outtext = outtext .. "\n Operation code: " .. op.code
+                if op.is_joint_op then
+                    outtext = outtext .. " (joint)"
+                end
                 operations_displayed = operations_displayed + 1
                 shown_per_type[op.type] = (shown_per_type[op.type] or 0) + 1
             end
@@ -2399,7 +2407,7 @@ do
         local outtext = string.format("Joint Operation %s\nType: %s", player_op.operation_name, player_op.type)
         
         if is_leader then
-            outtext = outtext .. string.format("\n\nJoin Code: %d", player_op.joint_op_join_code)
+            outtext = outtext .. string.format("\n\nJoint operation code: %d", player_op.joint_op_join_code)
         end
         
         -- List all participants
