@@ -101,7 +101,7 @@ do
     function EnrouteManager:findByFromZone(zone,side,ai_task_types)
         local results = {}
         for i, enroute in ipairs(self.enroutes) do
-            if enroute.from_zone == zone then
+            if enroute.from_zone == zone and not enroute.ai_drop then
 
                 ---@type EnrouteObj|nil
                 local candidate = enroute

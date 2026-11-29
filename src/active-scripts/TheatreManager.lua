@@ -730,6 +730,273 @@ do
     end
 
 
+    --- True when at least one aircraft allowed to take this kind of operation is available to the side.
+    ---@param side coalition.side
+    ---@param op_type string value from OperationTypes.*
+    ---@return boolean
+    function TheatreCommander.sideCanFlyOperation(side, op_type)
+        local filter = Config.operations.aircraft_filter and Config.operations.aircraft_filter[op_type]
+        if not filter then return true end
+        for _, aircraft in ipairs(filter) do
+            if EraSystem.isAircraftEnabled(aircraft, side) then return true end
+        end
+        return false
+    end
+
+    --- Areas that need no AI flight of this kind: one is already on the way, or a player is on that job.
+    ---@param side coalition.side
+    ---@param kind string "airdrop" or "airlift"
+    ---@param player_ops table<string,boolean> operation types that serve the same need
+    ---@return table<string,boolean>
+    local function takenByOthers(side, kind, player_ops)
+        local manager = (side == coalition.side.BLUE) and TheatreCommander.blue_op_manager
+            or TheatreCommander.red_op_manager
+        local taken = {}
+        for _, op in ipairs(manager and manager.active_operations or {}) do
+            if player_ops[op.type] then taken[op.target_zone_name] = true end
+        end
+        for _, enroute in ipairs(EnrouteManager.enroutes) do
+            if enroute.ai_drop == kind and enroute.side == side and not enroute.delivered then
+                taken[enroute.to_zone.name] = true
+            end
+        end
+        return taken
+    end
+
+    --- The damaged area near the enemy that needs supplies most: lowest level first, then closest.
+    ---@param side coalition.side
+    ---@return ZoneHandler|nil
+    function TheatreCommander.findAIAirdropTarget(side)
+        local enemy = utils.getEnemyCoalition(side)
+        local max_distance = Config.operations.max_distance_to_frontline_for_airdrops
+        local taken = takenByOthers(side, "airdrop",
+            { [OperationTypes.REINFORCEMENT] = true, [OperationTypes.AIRDROP] = true })
+
+        local best, best_distance = nil, math.huge
+        for _, zone in ipairs(zones) do
+            if zone.side == side and zone.level < 4 and not taken[zone.name]
+            and not EnrouteManager:findByToZone(zone, side, {AITaskTypes.REINFORCEMENT_HELO,
+                AITaskTypes.REINFORCEMENT_CONVOY, AITaskTypes.CAPTURE_HELO, AITaskTypes.CAPTURE_CONVOY}) then
+                local _, distance = zone:getClosestZone(enemy)
+                if distance and distance < max_distance
+                and (not best or zone.level < best.level
+                    or (zone.level == best.level and distance < best_distance)) then
+                    best, best_distance = zone, distance
+                end
+            end
+        end
+        return best
+    end
+
+    --- The airfield or FARP with the fewest supplies that has room for a whole delivery.
+    ---@param side coalition.side
+    ---@return ZoneHandler|nil
+    function TheatreCommander.findAIAirliftTarget(side)
+        local enemy = utils.getEnemyCoalition(side)
+        local airlift = Config.operations.strategic_airlift
+        local smallest = math.max(1, airlift.completion_supply_bonus - airlift.completion_supply_bonus_variance)
+        local taken = takenByOthers(side, "airlift", { [OperationTypes.STRATEGIC_AIRLIFT] = true })
+
+        local best, best_supplies, best_distance = nil, math.huge, math.huge
+        for _, zone in ipairs(zones) do
+            if zone.side == side and not taken[zone.name] and zone.ammo_depot_intact == true
+            and (zone.zone_type == ZoneTypes.AIRBASE or zone.zone_type == ZoneTypes.FARP) then
+                local supplies = zone.local_supplies or 0
+                local room = (Config.supplies.supplies_cap[zone.level or 1] or 0) - supplies
+                if room >= smallest then
+                    local _, distance = zone:getClosestZone(enemy)
+                    distance = distance or math.huge
+                    if supplies < best_supplies or (supplies == best_supplies and distance < best_distance) then
+                        best, best_supplies, best_distance = zone, supplies, distance
+                    end
+                end
+            end
+        end
+        return best
+    end
+
+    --- The enroute entry of an AI drop that is over its target now, marked so it delivers only once.
+    local function takeDelivery(group_name, kind)
+        local enroute = EnrouteManager:findByGroup(group_name)
+        if not enroute or enroute.ai_drop ~= kind or enroute.delivered then return nil end
+        enroute.delivered = true
+        if enroute.to_zone.side ~= enroute.side then return nil end
+        return enroute.to_zone
+    end
+
+    --- Waypoint script: airdrop cargo is over its target, the area goes up one level.
+    ---@param group_name string
+    function TheatreCommander.completeAIAirdrop(group_name)
+        local zone = takeDelivery(group_name, "airdrop")
+        if not zone or zone.level >= 4 then return end
+        zone.level = zone.level + 1
+        UnitHandler.updateZoneUnits(zone)
+        zone:drawF10()
+        trigger.action.outSoundForCoalition(zone.side, "radio_beep.ogg")
+        trigger.action.outTextForCoalition(zone.side, "SITREP: Successful chute deployment over " .. zone.name .. ". Airdrop supplies have been processed, upgrading the sector to operational tier " .. zone.level .. " / 4", 10)
+    end
+
+    --- Waypoint script: airlift cargo is over its target, same supplies as a player's airlift.
+    ---@param group_name string
+    function TheatreCommander.completeAIAirlift(group_name)
+        local zone = takeDelivery(group_name, "airlift")
+        if not zone or zone.ammo_depot_intact ~= true then return end
+        local airlift = Config.operations.strategic_airlift
+        local bonus = airlift.completion_supply_bonus
+        local variance = airlift.completion_supply_bonus_variance
+        if variance > 0 then bonus = bonus + math.random(-variance, variance) end
+        local before = zone.local_supplies or 0
+        local cap = Config.supplies.supplies_cap[zone.level or 1] or 0
+        local added = math.floor(math.min(before + bonus, cap) - before)
+        if added <= 0 then return end
+        zone.local_supplies = before + added
+        zone:drawF10()
+        trigger.action.outTextForCoalition(zone.side, string.format("Airlift delivered %d supplies to %s", added, zone.name), 12)
+        trigger.action.outSoundForCoalition(zone.side, "radio_beep3.ogg")
+    end
+
+    --- Despawns an AI drop flight that is back at its entry point or has taken too long.
+    ---@param group_name string
+    function TheatreCommander.removeAIDrop(group_name)
+        local enroute = EnrouteManager:findByGroup(group_name)
+        if not enroute or not enroute.ai_drop then return end
+        local group = Group.getByName(group_name)
+        if group and group:isExist() then group:destroy() end
+        EnrouteManager:remove(group_name)
+    end
+
+    -- the two kinds fly at different heights so they never meet on a shared route
+    local AI_DROPS = {
+        airdrop = { find = "findAIAirdropTarget", complete = "completeAIAirdrop", height = 1000,
+            interval = "ai_airdrop_interval", inbound = "RESUPPLY Airdrop aircraft inbound for " },
+        airlift = { find = "findAIAirliftTarget", complete = "completeAIAirlift", height = 1300,
+            interval = "ai_airlift_interval", inbound = "RESUPPLY Airlift aircraft inbound for " },
+    }
+
+    ---@param side coalition.side
+    ---@param kind string "airdrop" or "airlift"
+    ---@return boolean sent
+    function TheatreCommander.sendAIDrop(side, kind)
+        local drop_type = AI_DROPS[kind]
+        local is_blue = side == coalition.side.BLUE
+        local origin
+        if is_blue then origin = scenario.resupply.blue_point else origin = scenario.resupply.red_point end
+        if not origin then return false end
+        local target = TheatreCommander[drop_type.find](side)
+        if not target then return false end
+
+        local assets = is_blue and GroupData.COMMON_ASSETS.BLUE or GroupData.COMMON_ASSETS.RED
+        local sent = mist.teleportToPoint({
+            groupName = EraSystem.resolveTaskTemplateName(assets.resupply_aircraft),
+            point = origin,
+            action = "clone",
+            radius = 20000
+        })
+        if not sent or not sent.name then
+            MissionLogger:error("Could not send AI " .. kind .. ".")
+            return false
+        end
+        local group_name = sent.name
+
+        EnrouteManager:add({
+            group_name = group_name,
+            to_zone = target,
+            from_zone = target,
+            side = side,
+            ai_task_type = AITaskTypes.RESUPPLY_CARGO,
+            ai_drop = kind,
+            launched = timer.getTime()
+        })
+
+        timer.scheduleFunction(function ()
+            local group = Group.getByName(group_name)
+            if not group or not group:isExist() then return end
+            if target.side ~= side then
+                TheatreCommander.removeAIDrop(group_name)
+                return
+            end
+
+            local drop = target.zone.point
+            local dx, dz = drop.x - origin.x, drop.z - origin.z
+            local length = math.sqrt(dx * dx + dz * dz)
+            if length < 1 then dx, dz, length = 1, 0, 1 end
+            local ux, uz = dx / length, dz / length
+
+            local function waypoint(x, z, alt, alt_type, speed, action, script)
+                local point = {
+                    type = AI.Task.WaypointType.TURNING_POINT,
+                    action = action,
+                    x = x,
+                    y = z,
+                    alt = alt,
+                    alt_type = alt_type,
+                    speed = speed
+                }
+                if script then
+                    point.task = { id = "ComboTask", params = { tasks = { [1] = {
+                        enabled = true, auto = false, id = "WrappedAction", number = 1,
+                        params = { action = { id = "Script", params = { command = script } } }
+                    } } } }
+                end
+                return point
+            end
+
+            local AGL, MSL = AI.Task.AltitudeType.RADIO, AI.Task.AltitudeType.BARO
+            local turn, fly_over = AI.Task.TurnMethod.TURNING_POINT, AI.Task.TurnMethod.FLY_OVER_POINT
+            local height = drop_type.height
+            group:getController():setTask({
+                id = 'Mission',
+                params = { route = { airborne = true, points = {
+                    -- line up, drop over the area, turn back and leave the way it came
+                    waypoint(drop.x - 15000 * ux, drop.z - 15000 * uz, height, AGL, 150, turn),
+                    waypoint(drop.x, drop.z, height, AGL, 150, fly_over,
+                        string.format("TheatreCommander.%s(%q)", drop_type.complete, group_name)),
+                    waypoint(drop.x - 30000 * ux, drop.z - 30000 * uz, 5000 + height, MSL, 220, turn),
+                    waypoint(origin.x, origin.z, 5000 + height, MSL, 220, AI.Task.TurnMethod.FIN_POINT,
+                        string.format("TheatreCommander.removeAIDrop(%q)", group_name)),
+                } } }
+            })
+            trigger.action.outTextForCoalition(side, drop_type.inbound .. target.name, 10)
+            trigger.action.outSoundForCoalition(side, "Radio squelch.ogg")
+        end, {}, timer.getTime() + 12)
+        return true
+    end
+
+    --- Seconds between AI flights of this kind for each side, 0 = off.
+    function TheatreCommander.getAIDropInterval(kind)
+        return Config.operations[AI_DROPS[kind].interval] or 60 * 60
+    end
+
+    --- Both sides run on the same timetable: one flight per interval whenever there is an area to serve.
+    ---@param side coalition.side
+    ---@param kind string "airdrop" or "airlift"
+    ---@return number next_check
+    local function runAIDrop(side, kind)
+        local now = timer.getTime()
+        local ok, result = pcall(function ()
+            for i = #EnrouteManager.enroutes, 1, -1 do
+                local enroute = EnrouteManager.enroutes[i]
+                if enroute and enroute.ai_drop == kind and enroute.side == side
+                and now - enroute.launched > 2 * 60 * 60 then
+                    TheatreCommander.removeAIDrop(enroute.group_name)
+                end
+            end
+            return TheatreCommander.sendAIDrop(side, kind)
+        end)
+        if not ok then MissionLogger:error("AI " .. kind .. " failed: " .. tostring(result)) end
+        if ok and result then return now + TheatreCommander.getAIDropInterval(kind) end
+        -- nothing to supply yet: look again soon
+        return now + 5 * 60
+    end
+
+    function TheatreCommander.runAIAirdrop(side)
+        return runAIDrop(side, "airdrop")
+    end
+
+    function TheatreCommander.runAIAirlift(side)
+        return runAIDrop(side, "airlift")
+    end
+
     -- AI DISPATCHER moved to AICommander.lua (AICommander.dispatchAI / evaluateAITasks)
 
     function TheatreCommander.checkAirbasesCoalition()
@@ -1436,6 +1703,18 @@ do
 
         timer.scheduleFunction(TheatreCommander.sendWarehouseResupply, coalition.side.BLUE, timer.getTime() + Config.std_resupply_time)
         timer.scheduleFunction(TheatreCommander.sendWarehouseResupply, coalition.side.RED, timer.getTime() + Config.std_resupply_time)
+
+        if EraSystem.isAirResupplyEraCapable() then
+            local ai_drops = { airdrop = TheatreCommander.runAIAirdrop, airlift = TheatreCommander.runAIAirlift }
+            for _, kind in ipairs({"airdrop", "airlift"}) do
+                local interval = TheatreCommander.getAIDropInterval(kind)
+                if interval > 0 then
+                    for _, side in ipairs({coalition.side.BLUE, coalition.side.RED}) do
+                        timer.scheduleFunction(ai_drops[kind], side, timer.getTime() + interval)
+                    end
+                end
+            end
+        end
 
         -- ATIS:init()
         TheatreCommander:tick()

@@ -846,6 +846,8 @@
         { "^SITREP: Attack convoy sent to (.-) has completed its task%.$", "СВОДКА: ударная колонна в районе {1} выполнила задачу." },
         { "^Recon task has discovered (.+)$", "Разведка обнаружила: {1}" },
         { "^RESUPPLY Cargo aircraft inbound for (.+)$", "СНАБЖЕНИЕ: транспортный самолёт направляется в {1}" },
+        { "^RESUPPLY Airdrop aircraft inbound for (.+)$", "СНАБЖЕНИЕ: самолёт с десантируемым грузом направляется в {1}" },
+        { "^RESUPPLY Airlift aircraft inbound for (.+)$", "СНАБЖЕНИЕ: самолёт воздушной перевозки направляется в {1}" },
         { "^RESUPPLY Airdrop packaged secured at (.+)$", "СНАБЖЕНИЕ: сброшенный груз принят: {1}" },
         { "^Assets received: (.+)$", "Получено: {1}", { [1] = "list" } },
         { "^CRITICAL MISSION ERROR: No eligible scenarios found for theatre: (.+)$",

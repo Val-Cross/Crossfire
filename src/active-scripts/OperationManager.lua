@@ -754,6 +754,9 @@ do
             discovered_zones_set[zone_name] = true
         end
 
+        local player_airdrop = TheatreCommander.sideCanFlyOperation(self.side, OperationTypes.AIRDROP)
+        local player_airlift = TheatreCommander.sideCanFlyOperation(self.side, OperationTypes.STRATEGIC_AIRLIFT)
+
         for i = #self.available_operations, 1, -1 do
             local op = self.available_operations[i]
 
@@ -906,7 +909,7 @@ do
                 if zone.side == friendly_coalition and discovered_zones_set[zone.name] and zone.level < 4 then
                     local closest_enemy_zone, dist = zone:getClosestZone(enemy_coalition)
                     if closest_enemy_zone and dist  then
-                        if math.random(0,100) > 50 and dist < Config.operations.max_distance_to_frontline_for_airdrops then
+                        if player_airdrop and math.random(0,100) > 50 and dist < Config.operations.max_distance_to_frontline_for_airdrops then
                             local op = self:createAIRDROPOperation(zone)
                             table.insert(self.available_operations, op)
                         elseif dist < Config.operations.reinforcement_max_range then
@@ -919,6 +922,7 @@ do
                 
                 -- STRATEGIC AIRLIFT from any friendly zone to friendly airbase/FARP destinations
                 if Config.operations.strategic_airlift.enabled
+                and player_airlift
                 and zone.side == friendly_coalition
                 and discovered_zones_set[zone.name] then
                     local target_zone = self:findStrategicAirliftTargetZone(zone, friendly_coalition, discovered_zones_set)

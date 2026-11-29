@@ -172,6 +172,12 @@ Config = {
         helicopter_max_target_depth = 60*1000,
         -- (int) number of CAS targets a helicopter can choose from
         helicopter_cas_choices = 3,
+        -- (int) (seconds) each side gets an AI airdrop (one level) on a damaged area this often,
+        -- 0 = off
+        ai_airdrop_interval = 60*60,
+        -- (int) (seconds) each side gets an AI airlift (supplies) to its poorest airfield or
+        -- FARP this often, 0 = off
+        ai_airlift_interval = 60*60,
         -- (int) number of aircraft/helicopters to destroy to complete INTERCEPT
         intercept_required_kills = 2,
         -- (int) (meters) max distance from friendly zone to enemy zone for INTERCEPT

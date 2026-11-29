@@ -628,7 +628,7 @@ do
                             enroute.jtac:rtb() -- recalls the JTAC, refunds its tasking supplies and removes its commands
                         end, {}, timer.getTime() + math.random(5, 10))
                     end
-                elseif enroute.ai_task_type == AITaskTypes.RESUPPLY_CARGO then
+                elseif enroute.ai_task_type == AITaskTypes.RESUPPLY_CARGO and not enroute.delivered then
                     local cargo_group = Group.getByName(enroute.group_name)
                     if cargo_group and cargo_group:isExist() then
                         timer.scheduleFunction(function ()
