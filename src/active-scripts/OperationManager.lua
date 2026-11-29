@@ -1225,6 +1225,9 @@ do
                 if part.weight and part.weight > 2000 then
                     valid = false
                 end
+                if not ctld.isPartForSide(part, self.side) then
+                    valid = false
+                end
                 if valid then
                     table.insert(eligible, part)
                 end

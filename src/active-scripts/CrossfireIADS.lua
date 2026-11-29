@@ -35,8 +35,14 @@ do
         ["Hawk ln"] = true, ["Hawk tr"] = true, ["Hawk sr"] = true, ["Hawk pcp"] = true, ["Hawk cwar"] = true,
         ["NASAMS_LN_C"] = true, ["NASAMS_Radar_MPQ64F1"] = true, ["NASAMS_Command_Post"] = true,
         ["Patriot ln"] = true, ["Patriot str"] = true, ["Patriot ECS"] = true, ["Patriot AMG"] = true,
+        ["S-300PS 5P85C ln"] = true, ["S-300PS 40B6M tr"] = true, ["S-300PS 64H6E sr"] = true,
+        ["S-300PS 54K6 cp"] = true, ["S-300PS 40B6MD sr"] = true,
+        ["SA-11 Buk LN 9A310M1"] = true, ["SA-11 Buk SR 9S18M1"] = true, ["SA-11 Buk CC 9S470M1"] = true,
+        ["Kub 2P25 ln"] = true, ["Kub 1S91 str"] = true,
+        ["S_75M_Volhov"] = true, ["SNR_75V"] = true,
+        ["5p73 s-125 ln"] = true, ["snr s-125 tr"] = true, ["p-19 s-125 sr"] = true,
     }
-    local PLAYER_EWR_TYPES = { ["FPS-117"] = true }
+    local PLAYER_EWR_TYPES = { ["FPS-117"] = true, ["55G6 EWR"] = true, ["1L13 EWR"] = true }
 
     -- unit type prefix -> MANTIS data entry. MANTIS guesses the system from unit attributes and can take a battery
     -- for a gun (2 km reach), so the system of every battery the campaign or a player can field is named here.

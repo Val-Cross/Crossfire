@@ -134,8 +134,8 @@ end
 ---@type part[]
 ctld.parts = {
     {name = "Hawk ln",          desc = "HAWK Launcher",       weight = 2000, type = ctld.AssetTypes.SAM, group_requirement = "Hawk Battery", req_supplies = 100},
-    {name = "Hawk tr",          desc = "HAWK Track Radar",    weight = 500, type = ctld.AssetTypes.SAM, group_requirement = "Hawk Battery", req_supplies = 400},
-    {name = "Hawk sr",          desc = "HAWK Search Radar",   weight = 500, type = ctld.AssetTypes.SAM, group_requirement = "Hawk Battery", req_supplies = 400},
+    {name = "Hawk tr",          desc = "HAWK Track Radar",    weight = 500, type = ctld.AssetTypes.SAM, group_requirement = "Hawk Battery", req_supplies = 350},
+    {name = "Hawk sr",          desc = "HAWK Search Radar",   weight = 500, type = ctld.AssetTypes.SAM, group_requirement = "Hawk Battery", req_supplies = 350},
     {name = "Hawk pcp",         desc = "HAWK PCP",            weight = 200, type = ctld.AssetTypes.SAM, group_requirement = "Hawk Battery", req_supplies = 100},
     {name = "Hawk cwar",        desc = "HAWK CWAR",           weight = 200, type = ctld.AssetTypes.SAM, group_requirement = "Hawk Battery", req_supplies = 100},
 
@@ -145,7 +145,7 @@ ctld.parts = {
     {name = "NASAMS_Command_Post",          desc = "NASAMS Command Post",   weight = 500, type = ctld.AssetTypes.SAM, group_requirement = "NASAMS System", req_supplies = 50},
 
     {name = "Patriot ln", desc = "Patriot Launcher",    weight = 2000, type = ctld.AssetTypes.SAM, group_requirement = "Patriot Battery", req_supplies = 150},
-    {name = "Patriot str", desc = "Patriot Radar", weight = 1000, type = ctld.AssetTypes.SAM, group_requirement = "Patriot Battery", req_supplies = 600},
+    {name = "Patriot str", desc = "Patriot Radar", weight = 1000, type = ctld.AssetTypes.SAM, group_requirement = "Patriot Battery", req_supplies = 700},
     {name = "Patriot ECS", desc = "Patriot ECS", weight = 500, type = ctld.AssetTypes.SAM, group_requirement = "Patriot Battery", req_supplies = 150},
     {name = "Patriot AMG", desc = "Patriot AMG (optional)", weight = 500, type = ctld.AssetTypes.SAM, group_requirement = "Patriot Battery", req_supplies = 150},
 
@@ -188,6 +188,79 @@ ctld.parts = {
     {name = "cds_barrels",     desc = "CDS Barrels",        weight = 200, type = ctld.AssetTypes.CARGO_CRATES, req_supplies = 5},
     --{name = "cds_crate",       desc = "CDS Crate",           weight = 200, type = ctld.AssetTypes.CARGO_CRATES},
 }
+
+-- Air defence by side. BLUE builds the western systems above, RED builds the systems of its own campaign units.
+do
+    local BLUE_ONLY = {
+        "Hawk ln", "Hawk tr", "Hawk sr", "Hawk pcp", "Hawk cwar",
+        "NASAMS_LN_C", "NASAMS_Radar_MPQ64F1", "NASAMS_Command_Post",
+        "Patriot ln", "Patriot str", "Patriot ECS", "Patriot AMG",
+        "Soldier stinger", "M1097 Avenger", "Roland ADS", "Gepard", "HEMTT_C-RAM_Phalanx", "FPS-117",
+    }
+
+    local SAM, VEHICLES, TROOPS = ctld.AssetTypes.SAM, ctld.AssetTypes.VEHICLES, ctld.AssetTypes.TROOPS
+
+    -- unit_type: the DCS unit when the part name is not the unit type (SA-2 and SA-3 share the P-19 radar)
+    local RED_PARTS = {
+        {name = "S-300PS 5P85C ln",  desc = "S-300 Launcher",      weight = 2000, type = SAM, group_requirement = "S-300 Battery", req_supplies = 150},
+        {name = "S-300PS 40B6M tr",  desc = "S-300 Track Radar",   weight = 1000, type = SAM, group_requirement = "S-300 Battery", req_supplies = 350},
+        {name = "S-300PS 64H6E sr",  desc = "S-300 Search Radar",  weight = 1000, type = SAM, group_requirement = "S-300 Battery", req_supplies = 350},
+        {name = "S-300PS 54K6 cp",   desc = "S-300 Command Post",  weight = 500,  type = SAM, group_requirement = "S-300 Battery", req_supplies = 150},
+        {name = "S-300PS 40B6MD sr", desc = "S-300 Low Altitude Radar (optional)", weight = 500, type = SAM, group_requirement = "S-300 Battery", req_supplies = 150},
+
+        {name = "SA-11 Buk LN 9A310M1", desc = "Buk Launcher",     weight = 2000, type = SAM, group_requirement = "Buk Battery", req_supplies = 150},
+        {name = "SA-11 Buk SR 9S18M1",  desc = "Buk Search Radar", weight = 1000, type = SAM, group_requirement = "Buk Battery", req_supplies = 500},
+        {name = "SA-11 Buk CC 9S470M1", desc = "Buk Command Post", weight = 500,  type = SAM, group_requirement = "Buk Battery", req_supplies = 250},
+
+        {name = "Kub 2P25 ln",  desc = "Kub Launcher", weight = 2000, type = SAM, group_requirement = "Kub Battery", req_supplies = 100},
+        {name = "Kub 1S91 str", desc = "Kub Radar",    weight = 1000, type = SAM, group_requirement = "Kub Battery", req_supplies = 500},
+
+        {name = "S_75M_Volhov",       desc = "SA-2 Launcher",            weight = 2000, type = SAM, group_requirement = "SA-2 Battery", req_supplies = 100},
+        {name = "SNR_75V",            desc = "SA-2 Track Radar",         weight = 1000, type = SAM, group_requirement = "SA-2 Battery", req_supplies = 400},
+        {name = "p-19 s-125 sr SA2",  desc = "SA-2 Search Radar (P-19)", weight = 500,  type = SAM, group_requirement = "SA-2 Battery", req_supplies = 200, unit_type = "p-19 s-125 sr"},
+
+        {name = "5p73 s-125 ln",      desc = "SA-3 Launcher",            weight = 2000, type = SAM, group_requirement = "SA-3 Battery", req_supplies = 100},
+        {name = "snr s-125 tr",       desc = "SA-3 Track Radar",         weight = 1000, type = SAM, group_requirement = "SA-3 Battery", req_supplies = 300},
+        {name = "p-19 s-125 sr SA3",  desc = "SA-3 Search Radar (P-19)", weight = 500,  type = SAM, group_requirement = "SA-3 Battery", req_supplies = 150, unit_type = "p-19 s-125 sr"},
+
+        {name = "Strela-10M3",  desc = "SA-13 Strela-10", weight = 3900, type = SAM, crates_required = 2, can_move = true, req_supplies = 300},
+        {name = "Osa 9A33 ln",  desc = "SA-8 Osa",        weight = 5000, type = SAM, crates_required = 2, can_move = true, req_supplies = 400},
+        {name = "2S6 Tunguska", desc = "SA-19 Tunguska",  weight = 5000, type = SAM, crates_required = 2, can_move = true, req_supplies = 400},
+        {name = "Tor 9A331",    desc = "SA-15 Tor",       weight = 7000, type = SAM, crates_required = 3, can_move = true, req_supplies = 600},
+
+        {name = "SA-18 Igla-S manpad", desc = "Igla", weight = 100, type = TROOPS, req_supplies = 5},
+
+        {name = "55G6 EWR", desc = "EWR 55G6", weight = 10000, type = VEHICLES, crates_required = 5, req_supplies = 800},
+        {name = "1L13 EWR", desc = "EWR 1L13", weight = 10000, type = VEHICLES, crates_required = 5, req_supplies = 800},
+    }
+
+    local blue_only = {}
+    for _, name in ipairs(BLUE_ONLY) do blue_only[name] = true end
+    for _, part in ipairs(ctld.parts) do
+        if blue_only[part.name] then part.side = coalition.side.BLUE end
+    end
+    for _, part in ipairs(RED_PARTS) do
+        part.side = coalition.side.RED
+        table.insert(ctld.parts, part)
+    end
+end
+
+--- A part without a side is offered to both sides.
+---@param part part
+---@param side number coalition.side
+function ctld.isPartForSide(part, side)
+    return not part.side or part.side == side
+end
+
+---@param side number coalition.side
+---@return part[]
+function ctld.partsForSide(side)
+    local parts = {}
+    for _, part in ipairs(ctld.parts) do
+        if ctld.isPartForSide(part, side) then parts[#parts + 1] = part end
+    end
+    return parts
+end
 
 InfantrySquads = {} do
 
@@ -824,7 +897,7 @@ function ctld.initF10RadioMenu(group)
 
         local unit_side = unit:getCoalition()
 
-        for _, part in ipairs(ctld.parts) do
+        for _, part in ipairs(ctld.partsForSide(unit_side)) do
             if part.type == ctld.AssetTypes.TROOPS then
                 -- Squad parts are only offered when their required roles can be
                 -- filled for this carrier's coalition under the active eras.
@@ -891,6 +964,12 @@ function ctld.load(part, unit)
 
     
     local airlift_operation = ctld.airlift_operation_tracking[unit_id]
+
+    if not ctld.isPartForSide(part, unit:getCoalition()) then
+        trigger.action.outTextForUnit(unit_id, "Cannot load: "..part.desc.." is not available to your side.", 5)
+        trigger.action.outSoundForUnit(unit_id, "transmission1.ogg")
+        return
+    end
 
     if unit:inAir() then
         trigger.action.outTextForUnit(unit_id,"Cannot load while airborne.", 5)
@@ -1356,7 +1435,7 @@ function ctld.unpack(unit)
                     -- Add unit to spawn list
                     local u_id = mist.getNextUnitId()
                     local unit_table = {
-                        type = part.name,
+                        type = part.unit_type or part.name,
                         unitId = u_id,
                         name = Config.ctld.unpacked_asset_prefix..part.name.."_"..u_id,
                         x = pos.x,
