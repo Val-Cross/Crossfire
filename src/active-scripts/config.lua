@@ -166,6 +166,9 @@ Config = {
         -- (int) (meters) the downed pilot fires a smoke signal when the rescue helicopter
         -- comes this close, 0 = off
         csar_signal_range = 1500,
+        -- (bool) a soldier stands where a downed pilot waits for rescue (not over water). He holds
+        -- fire, cannot be killed, is ignored by enemy AI and disappears after the rescue
+        csar_pilot_unit = true,
         -- (int) (meters) helicopters are only offered CAS and Strike targets this close to an
         -- area held by their side, 0 = no limit. If the enemy has nothing that close, the
         -- nearest targets are offered

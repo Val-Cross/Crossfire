@@ -58,6 +58,7 @@ do
             home_airbase = home_airbase,
             downed_pilots = {},
             recent_ejections = {},
+            pilot_units = {},
             available_operations = {},
             active_operations = {},
             last_generation_time = 0, -- Cache timestamp
@@ -70,6 +71,11 @@ do
             OperationManager._handler_registered = true
         end
         timer.scheduleFunction(function(_, time)
+            local placed, place_err = pcall(obj.updatePilotUnits, obj)
+            if not placed and not obj.pilot_error_logged then
+                obj.pilot_error_logged = true
+                MissionLogger:error("Downed pilot units failed: " .. tostring(place_err))
+            end
             local ok, err = pcall(obj.checkRescueSignals, obj)
             if not ok and not obj.signal_error_logged then
                 obj.signal_error_logged = true
@@ -191,13 +197,151 @@ do
         end
     end
 
+    -- The soldier that stands for a downed pilot --------------------------------------------------
+
+    local PILOT_UNIT_DELAY = 60     -- seconds after the ejection, while the parachute comes down
+    local PILOT_SMOKE_OFFSET = 3    -- meters, so the smoke starts beside the soldier and does not hide him
+    local PILOT_UNIT_TRIES = 5      -- a soldier that disappears is put back, but not endlessly
+    local PILOT_UNIT_TYPE = {
+        [coalition.side.BLUE] = "Soldier M4",
+        [coalition.side.RED] = "Infantry AK",
+    }
+
+    local function surfaceAt(x, z)
+        return land.getSurfaceType({ x = x, y = z })
+    end
+
+    --- A soldier standing on a runway or taxiway would be in the way of aircraft.
+    ---@param pilot_pos vec3 changed in place
+    local function movePilotOffRunway(pilot_pos)
+        if surfaceAt(pilot_pos.x, pilot_pos.z) ~= land.SurfaceType.RUNWAY then return end
+        for radius = 40, 300, 20 do
+            for angle = 0, 330, 30 do
+                local x = pilot_pos.x + radius * math.cos(math.rad(angle))
+                local z = pilot_pos.z + radius * math.sin(math.rad(angle))
+                if surfaceAt(x, z) == land.SurfaceType.LAND then
+                    pilot_pos.x, pilot_pos.z = x, z
+                    pilot_pos.y = land.getHeight({ x = x, y = z })
+                    return
+                end
+            end
+        end
+    end
+
+    local function calmPilot(group_name)
+        local group = Group.getByName(group_name)
+        if not group or not group:isExist() then return end
+        local controller = group:getController()
+        controller:setOption(AI.Option.Ground.id.ROE, AI.Option.Ground.val.ROE.WEAPON_HOLD)
+        controller:setCommand({ id = "SetInvisible", params = { value = true } })
+        controller:setCommand({ id = "SetImmortal", params = { value = true } })
+    end
+
+    --- Remembers a new downed pilot, so that a soldier can be placed there.
+    ---@param pilot_pos vec3 an entry of self.downed_pilots
+    ---@param unit Unit the aircraft that was left
+    function OperationManager:registerDownedPilot(pilot_pos, unit)
+        pilot_pos.y = land.getHeight({ x = pilot_pos.x, y = pilot_pos.z })
+        movePilotOffRunway(pilot_pos)
+        local ok, country_id = pcall(function() return unit:getCountry() end)
+        self.pilot_units[pilot_pos] = { time = timer.getTime(), country = ok and country_id or nil }
+    end
+
+    --- Places the soldier if he is not there yet.
+    ---@param pilot_pos vec3 an entry of self.downed_pilots
+    ---@return boolean standing true when the soldier is on the ground
+    function OperationManager:ensurePilotUnit(pilot_pos)
+        local pilot = self.pilot_units[pilot_pos]
+        if not pilot or pilot.failed or Config.operations.csar_pilot_unit == false then return false end
+        if pilot.group_name then
+            local group = Group.getByName(pilot.group_name)
+            if group and group:isExist() then return true end
+        end
+
+        local surface = surfaceAt(pilot_pos.x, pilot_pos.z)
+        if surface == land.SurfaceType.WATER or surface == land.SurfaceType.SHALLOW_WATER then return false end
+        pilot.tries = (pilot.tries or 0) + 1
+        if pilot.tries > PILOT_UNIT_TRIES then
+            pilot.failed = true
+            MissionLogger:error("The downed pilot unit keeps disappearing, leaving the smoke only.")
+            return false
+        end
+
+        OperationManager.pilot_unit_count = (OperationManager.pilot_unit_count or 0) + 1
+        local name = string.format("%s %d", utils.DOWNED_PILOT_PREFIX, OperationManager.pilot_unit_count)
+        local ok, result = pcall(function()
+            local country_id = pilot.country
+                or coalition.getGroups(self.side, Group.Category.GROUND)[1]:getUnit(1):getCountry()
+            return coalition.addGroup(country_id, Group.Category.GROUND, {
+                name = name,
+                task = "Ground Nothing",
+                units = { {
+                    name = name .. " unit",
+                    type = PILOT_UNIT_TYPE[self.side],
+                    x = pilot_pos.x,
+                    y = pilot_pos.z,
+                    heading = math.random() * 2 * math.pi,
+                    skill = "Average",
+                    playerCanDrive = false,
+                } },
+            })
+        end)
+        if not ok or not result then
+            pilot.failed = true -- the rescue still works with the smoke alone
+            MissionLogger:error("Could not place the downed pilot unit: " .. tostring(result))
+            return false
+        end
+        pilot.group_name = name
+
+        -- the AI of a new group does not accept commands in the same instant
+        timer.scheduleFunction(function()
+            local done, err = pcall(calmPilot, name)
+            if not done then MissionLogger:error("Downed pilot unit setup failed: " .. tostring(err)) end
+        end, nil, timer.getTime() + 1)
+
+        -- DCS must not hand a nearby airfield or FARP to his side because he stands there
+        for _, base in ipairs(world.getAirbases() or {}) do
+            pcall(function()
+                if mist.utils.get2DDist(base:getPoint(), pilot_pos) < 5000 then base:autoCapture(false) end
+            end)
+        end
+        return true
+    end
+
+    ---@param pilot_pos vec3
+    function OperationManager:removePilotUnit(pilot_pos)
+        local pilot = self.pilot_units[pilot_pos]
+        self.pilot_units[pilot_pos] = nil
+        if not pilot or not pilot.group_name then return end
+        local group = Group.getByName(pilot.group_name)
+        if group and group:isExist() then group:destroy() end
+    end
+
+    --- Places the soldiers of pilots who have had time to reach the ground.
+    function OperationManager:updatePilotUnits()
+        for _, pilot_pos in ipairs(self.downed_pilots) do
+            local pilot = self.pilot_units[pilot_pos]
+            if pilot and timer.getTime() - pilot.time >= PILOT_UNIT_DELAY then
+                self:ensurePilotUnit(pilot_pos)
+            end
+        end
+    end
+
     --- DCS marker smoke burns for 5 minutes.
     function OperationManager:isRescueSmokeBurning(operation)
         return operation.smoke_time ~= nil and timer.getTime() - operation.smoke_time < 300
     end
 
     function OperationManager:launchRescueSmoke(operation)
-        trigger.action.smoke(operation.pilot_position, trigger.smokeColor.Blue)
+        local point = operation.pilot_position
+        -- the smoke comes from the pilot, so he has to be there when it starts
+        local ok, standing = pcall(self.ensurePilotUnit, self, point)
+        if ok and standing then
+            point = { x = point.x + PILOT_SMOKE_OFFSET, y = point.y, z = point.z }
+        elseif not ok then
+            MissionLogger:error("Downed pilot unit failed: " .. tostring(standing))
+        end
+        trigger.action.smoke(point, trigger.smokeColor.Blue)
         operation.smoke_time = timer.getTime()
     end
 
@@ -691,6 +835,8 @@ do
 
                 if self.side == eject_unit:getCoalition() and self:isRescueNeeded(eject_unit) then
                     table.insert(self.downed_pilots, eject_pos)
+                    local ok, err = pcall(self.registerDownedPilot, self, eject_pos, eject_unit)
+                    if not ok then MissionLogger:error("Downed pilot not registered: " .. tostring(err)) end
                     MissionLogger:info("Recorded downed pilot")
                     MissionLogger:info(eject_pos)
                 end
@@ -2886,6 +3032,7 @@ do
                                     local pilot_pos = self.downed_pilots[j]
                                     if pilot_pos == op.pilot_position then
                                         table.remove(self.downed_pilots, j)
+                                        self:removePilotUnit(pilot_pos)
                                         MissionLogger:info("Removed rescued pilot from downed_pilots list")
                                         break
                                     end

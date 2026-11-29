@@ -2456,7 +2456,7 @@ function ctld.monitorFARPDestruction()
             }
             local units_nearby = false
             world.searchObjects({Object.Category.UNIT, Object.Category.STATIC}, sphere, function(obj)
-                if obj and obj:isExist() then
+                if obj and obj:isExist() and not utils.isDownedPilot(obj) then
                     units_nearby = true
                     return false -- Stop searching, we found a unit near the FARP
                 end

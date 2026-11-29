@@ -1,5 +1,15 @@
 utils = {}
 
+--- Unit and group names of the soldiers that stand for downed pilots (rescue operations).
+utils.DOWNED_PILOT_PREFIX = "CSAR Downed Pilot"
+
+--- A downed pilot is not a combat unit: he does not hold a zone or a FARP and is nobody's target.
+function utils.isDownedPilot(obj)
+    local ok, name = pcall(function() return obj:getName() end)
+    return ok and type(name) == "string"
+        and string.sub(name, 1, #utils.DOWNED_PILOT_PREFIX) == utils.DOWNED_PILOT_PREFIX
+end
+
 utils.LineStyle = {
     NONE = 0,
     SOLID = 1,
@@ -63,7 +73,7 @@ function utils.getUnitsInZoneObj(zone, coalition_filter)
         return {} end
 
     world.searchObjects(Object.Category.UNIT, vol, function(obj)
-        if obj and obj:isExist() and obj:isActive() then
+        if obj and obj:isExist() and obj:isActive() and not utils.isDownedPilot(obj) then
             if not coalition_filter or obj:getCoalition() == coalition_filter then
                 local pos = obj:getPoint()
                 local inside = false
